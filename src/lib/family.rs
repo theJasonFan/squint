@@ -380,7 +380,7 @@ fn alt_row(cv: &mut Canvas, parts: &Parts, alt: &Alt, locus: bool) {
 }
 
 /// Every read's base at one position, strand by strand, then the family's verdict there.
-fn at_section(cv: &mut Canvas, parts: &Parts, at: &(String, u64)) {
+fn at_section(cv: &mut Canvas, parts: &Parts, at: &(String, u64), splice: bool) {
     let rows: Vec<AtRow> = parts
         .placed
         .iter()
@@ -401,7 +401,7 @@ fn at_section(cv: &mut Canvas, parts: &Parts, at: &(String, u64)) {
                 })
         })
         .collect();
-    at_section_rows(cv, &rows, at);
+    at_section_rows(cv, &rows, at, splice);
     let hidden: usize = parts
         .placed
         .iter()
@@ -651,7 +651,7 @@ pub fn draw(id: &str, members: &[(Option<String>, Template)], opts: &Options) ->
             let Some(panel) = p.panel(&panels) else {
                 continue;
             };
-            for (c, (_, symbol, style)) in glyphs(p, panel, color) {
+            for (c, (_, symbol, style)) in glyphs(p, panel, color, opts.splice) {
                 cv.put(y, c, &symbol, style);
             }
             if !p.record.qual.is_empty() {
@@ -682,7 +682,7 @@ pub fn draw(id: &str, members: &[(Option<String>, Template)], opts: &Options) ->
     crate::view::at_marks(&mut cv, &opts.at, &panels, axis_row);
 
     for at in &opts.at {
-        at_section(&mut cv, &parts, at);
+        at_section(&mut cv, &parts, at, opts.splice);
     }
 
     if !parts.alts.is_empty() {

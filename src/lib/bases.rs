@@ -12,9 +12,10 @@ use ratatui_core::style::{Color, Style};
 use crate::canvas::Canvas;
 use crate::frame::{divider, rule};
 use crate::glyphs::{
-    PURPLE, base_style, bold, chip, dim, faint, fg, qual_stats, qual_style, spark, strand,
+    PINK, PURPLE, base_style, bold, chip, dim, faint, fg, qual_stats, qual_style, spark, strand,
     thousands,
 };
+use crate::layout::SPLICE_MIN;
 use crate::record::{Kind, Op, Record};
 use crate::template::Template;
 use crate::view::record_label;
@@ -42,7 +43,9 @@ enum Cell {
         clipped: bool,
     },
     Deleted,
-    Skipped,
+    Skipped {
+        junction: bool,
+    },
 }
 
 struct Lane<'a> {
@@ -52,7 +55,7 @@ struct Lane<'a> {
     insertions: BTreeMap<u64, Vec<u8>>,
 }
 
-fn lane(record: &Record) -> Lane<'_> {
+fn lane(record: &Record, splice: bool) -> Lane<'_> {
     let mismatches: HashSet<u64> = record
         .mismatches()
         .into_iter()
@@ -128,8 +131,9 @@ fn lane(record: &Record) -> Lane<'_> {
                 r += n64;
             }
             Op::Skip => {
+                let junction = splice && u64::from(n) >= SPLICE_MIN;
                 for pos in r..r + n64 {
-                    cells.insert(pos, Cell::Skipped);
+                    cells.insert(pos, Cell::Skipped { junction });
                 }
                 r += n64;
             }
@@ -224,6 +228,7 @@ pub fn section<S: BuildHasher>(
     color: Color,
     at: &[(String, u64)],
     lengths: &HashMap<String, u64, S>,
+    splice: bool,
 ) {
     let records: Vec<&Record> = t
         .records
@@ -233,7 +238,7 @@ pub fn section<S: BuildHasher>(
     if records.is_empty() {
         return;
     }
-    let lanes: Vec<Lane> = records.iter().map(|r| lane(r)).collect();
+    let lanes: Vec<Lane> = records.iter().map(|r| lane(r, splice)).collect();
     // The full width, less room for a continuation mark at each end.
     let cols = cv.width().saturating_sub(X1 + 4).max(10) as u64;
     divider(cv, "bases");
@@ -322,7 +327,10 @@ fn draw(cv: &mut Canvas, l: &Lane, start: u64, end: u64, color: Color, at: &[u64
             Cell::Deleted => {
                 cv.put(y, x, "─", bold().fg(Color::Red));
             }
-            Cell::Skipped => {
+            Cell::Skipped { junction: true } => {
+                cv.put(y, x, "·", bold().fg(PINK));
+            }
+            Cell::Skipped { junction: false } => {
                 cv.put(y, x, "┄", faint());
             }
         }
@@ -347,7 +355,7 @@ pub struct AtRow<'a> {
 }
 
 /// Each record's base at `at`, with its quality and whether it matches the reference.
-pub fn at_rows(cv: &mut Canvas, t: &Template, at: &(String, u64), color: Color) {
+pub fn at_rows(cv: &mut Canvas, t: &Template, at: &(String, u64), color: Color, splice: bool) {
     let rows: Vec<AtRow> = t
         .records
         .iter()
@@ -358,11 +366,11 @@ pub fn at_rows(cv: &mut Canvas, t: &Template, at: &(String, u64), color: Color) 
             rule: false,
         })
         .collect();
-    at_section(cv, &rows, at);
+    at_section(cv, &rows, at, splice);
 }
 
 /// Each row's base at `at`, with its quality and whether it matches the reference.
-pub fn at_section(cv: &mut Canvas, rows: &[AtRow], at: &(String, u64)) {
+pub fn at_section(cv: &mut Canvas, rows: &[AtRow], at: &(String, u64), splice: bool) {
     let (contig, pos) = at;
     divider(cv, &format!("at {contig}:{}", thousands(*pos)));
     let y = cv.height() - 1;
@@ -379,7 +387,7 @@ pub fn at_section(cv: &mut Canvas, rows: &[AtRow], at: &(String, u64)) {
     }) {
         let (r, color) = (row.record, row.color);
         pending |= row.rule;
-        let l = lane(r);
+        let l = lane(r, splice);
         let Some(cell) = l.cells.get(pos).copied() else {
             continue;
         };
@@ -423,7 +431,8 @@ pub fn at_section(cv: &mut Canvas, rows: &[AtRow], at: &(String, u64)) {
                 cv.put(y, x + 2, word, style)
             }
             Cell::Deleted => cv.put(y, X1, " ─  deleted", bold().fg(Color::Red)),
-            Cell::Skipped => cv.put(y, X1, " ┄  spliced", faint()),
+            Cell::Skipped { junction: true } => cv.put(y, X1, " ·  spliced", bold().fg(PINK)),
+            Cell::Skipped { junction: false } => cv.put(y, X1, " ┄  spliced", faint()),
         };
         if let Some(bases) = l.insertions.get(pos) {
             let text = String::from_utf8_lossy(bases).into_owned();

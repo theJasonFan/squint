@@ -129,6 +129,13 @@ Options:
       --no-bases
           Draw no bases section, overriding an earlier --bases
 
+      --splice
+          Draw splice junctions, CIGAR N skips of 50 bp or more, as pink dots.
+          
+          For spliced alignments, such as from minimap2 -x splice. The overview
+          writes each junction's length in its dots, --bases dots each skipped
+          base and --oneline draws junctions pink. Shorter skips keep the dim dashes.
+
       --links <WHEN>
           Link each locus to IGV desktop.
           

@@ -14,6 +14,8 @@ use crate::record::{Op, Record};
 pub const BREAK: usize = 6;
 /// Insertions and deletions at least this long are structural and always drawn.
 pub const SV_MIN: u64 = 50;
+/// Skips at least this long are splice junctions.
+pub const SPLICE_MIN: u64 = 50;
 /// At most this many panels; alignments beyond them are listed instead.
 pub const MAX_PANELS: usize = 4;
 
