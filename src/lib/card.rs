@@ -231,6 +231,7 @@ fn tags(cv: &mut Canvas, r: &Record, opts: &Options) {
         snippets: None,
         bases: false,
         at: Vec::new(),
+        splice: false,
     }
     .shown_tags(&[r]);
     if shown.is_empty() {

@@ -6,10 +6,10 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::canvas::Canvas;
 use crate::glyphs::{
-    bold, contig_style, dim, faint, fg, human_bp, mapq_pie, mapq_style, orientation_color,
+    PINK, bold, contig_style, dim, faint, fg, human_bp, mapq_pie, mapq_style, orientation_color,
     thousands,
 };
-use crate::layout::{Panel, extent, panels, segments};
+use crate::layout::{Panel, SPLICE_MIN, extent, panels, segments};
 use crate::record::{Kind, Mate, Op, flags};
 use crate::template::{Orientation, Template};
 use crate::view::Options;
@@ -131,8 +131,13 @@ pub fn line(t: &Template, opts: &Options) -> Canvas {
                     Op::Skip => {
                         skipped.extend(p.span(s.r0, s.r1));
                         let glyph = if r.mate() == Mate::R2 { "▁" } else { "▔" };
+                        let style = if opts.splice && s.len >= SPLICE_MIN {
+                            bold().fg(PINK)
+                        } else {
+                            dim(fg(color))
+                        };
                         for c in p.span(s.r0, s.r1) {
-                            cv.put(y, c, glyph, dim(fg(color)));
+                            cv.put(y, c, glyph, style);
                         }
                     }
                     _ => {}

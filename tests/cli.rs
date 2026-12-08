@@ -468,6 +468,56 @@ fn templates_are_separated_by_a_blank_line() {
     assert!(!out.starts_with('\n'));
 }
 
+/// A read with a 60 bp junction and a 20 bp skip, drawn with `args`.
+fn spliced(args: &[&str]) -> String {
+    let seq = "ACGT".repeat(8);
+    let qual = "I".repeat(32);
+    let input = format!("s\t0\tchr1\t100\t60\t10M60N12M20N10M\t*\t0\t0\t{seq}\t{qual}\n");
+    let out = squint()
+        .args(["-w", "160"])
+        .args(args)
+        .arg("-")
+        .write_stdin(input)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    String::from_utf8(out).unwrap()
+}
+
+#[test]
+fn splice_dots_a_junction_and_dashes_a_short_skip() {
+    let out = spliced(&["--color", "never", "--bases", "--splice"]);
+    let overview = out.lines().find(|l| l.contains("━")).unwrap();
+    assert!(overview.contains("60·"), "{out}");
+    assert!(overview.contains("━┄"), "{out}");
+    let bases = out.lines().find(|l| l.contains("ACGT")).unwrap();
+    assert!(bases.contains(&format!("C{}G", "·".repeat(60))), "{out}");
+    assert!(bases.contains(&format!("C{}G", "┄".repeat(20))), "{out}");
+}
+
+#[test]
+fn without_splice_every_skip_is_dashed() {
+    let out = spliced(&["--color", "never", "--bases"]);
+    assert!(!out.contains('·'), "{out}");
+    let bases = out.lines().find(|l| l.contains("ACGT")).unwrap();
+    assert!(bases.contains(&format!("C{}G", "┄".repeat(60))), "{out}");
+}
+
+#[rstest]
+#[case(&["--oneline", "--color", "always", "--splice"], true)]
+#[case(&["--oneline", "--color", "always"], false)]
+fn oneline_draws_a_junction_pink_only_with_splice(#[case] args: &[&str], #[case] pink: bool) {
+    let out = spliced(args);
+    assert!(out.contains('▔'), "{out}");
+    assert_eq!(
+        out.matches("38;5;211m▔").count(),
+        usize::from(pink),
+        "{out}"
+    );
+}
+
 #[test]
 fn arrowheads_survive_clips_and_mismatches() {
     let seq = "ACGT".repeat(15);

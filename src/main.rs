@@ -196,6 +196,14 @@ struct Cli {
     #[arg(long, overrides_with = "bases")]
     no_bases: bool,
 
+    /// Draw splice junctions, CIGAR N skips of 50 bp or more, as pink dots.
+    ///
+    /// For spliced alignments, such as from minimap2 -x splice. The overview
+    /// writes each junction's length in its dots, --bases dots each skipped
+    /// base and --oneline draws junctions pink. Shorter skips keep the dim dashes.
+    #[arg(long, verbatim_doc_comment)]
+    splice: bool,
+
     #[allow(clippy::doc_markdown)]
     /// Link each locus to IGV desktop.
     ///
@@ -495,6 +503,7 @@ fn main() -> Result<(), Error> {
         links: cli.links,
         bases: cli.bases && !cli.no_bases,
         at: cli.at,
+        splice: cli.splice,
         regions: cli.region.into_iter().chain(cli.regions).collect(),
         svg: cli.svg,
     };

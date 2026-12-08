@@ -69,6 +69,7 @@ pub struct Args {
     pub links: When,
     pub bases: bool,
     pub at: Vec<(String, u64)>,
+    pub splice: bool,
     /// Regions to query on an indexed BAM or CRAM, completing each template from the index.
     pub regions: Vec<String>,
     /// Draw everything as one SVG instead of text.
@@ -136,6 +137,7 @@ pub fn run(args: &Args) -> Result<()> {
         lengths: header.lengths.clone(),
         bases: args.bases,
         at: args.at.clone(),
+        splice: args.splice,
         igv,
         snippets,
     };

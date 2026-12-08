@@ -13,11 +13,12 @@ use crate::checks::{self, Severity};
 use crate::dictionary::{Dictionary, Group, Render};
 use crate::frame::{divider, frame, spans};
 use crate::glyphs::{
-    PURPLE, base_style, bold, chip, compact, contig_chip, contig_style, dim, faint, fg, human_bp,
-    mapq_pie, mapq_style, orientation_color, plain, qual_stats, qual_style, spark, thousands,
+    PINK, PURPLE, base_style, bold, chip, compact, contig_chip, contig_style, dim, faint, fg,
+    human_bp, mapq_pie, mapq_style, orientation_color, plain, qual_stats, qual_style, spark,
+    thousands,
 };
 use crate::igv::{self, Igv};
-use crate::layout::{BREAK, Panel, Placed, SV_MIN, panels, tick_step};
+use crate::layout::{BREAK, Panel, Placed, SPLICE_MIN, SV_MIN, panels, tick_step};
 use crate::record::{Kind, Mate, Op, Record, flags};
 use crate::snippet::Snippets;
 use crate::template::{Orientation, Template};
@@ -53,6 +54,8 @@ pub struct Options {
     pub bases: bool,
     /// A reference position to mark through the drawing and report per record.
     pub at: Vec<(String, u64)>,
+    /// Draw skips of at least [`SPLICE_MIN`] as splice junctions.
+    pub splice: bool,
 }
 
 impl Options {
@@ -176,10 +179,10 @@ pub fn template(t: &Template, opts: &Options) -> Canvas {
     let top = cv.row();
     drawing(&mut cv, t, &placed, &panels, opts);
     if opts.bases {
-        crate::bases::section(&mut cv, t, color, &opts.at, &opts.lengths);
+        crate::bases::section(&mut cv, t, color, &opts.at, &opts.lengths, opts.splice);
     }
     for at in &opts.at {
-        crate::bases::at_rows(&mut cv, t, at, color);
+        crate::bases::at_rows(&mut cv, t, at, color, opts.splice);
     }
 
     divider(&mut cv, "records");
@@ -572,7 +575,7 @@ fn lanes(
             } else {
                 color
             };
-            for (c, (_, symbol, style)) in glyphs(p, panel, lane_color) {
+            for (c, (_, symbol, style)) in glyphs(p, panel, lane_color, opts.splice) {
                 cv.put(y, c, &symbol, style);
             }
             if let Some(row) = qual_row {
@@ -701,7 +704,7 @@ fn junctions(cv: &mut Canvas, members: &[&Placed], panels: &[Panel], color: Colo
 pub(crate) type Cells = BTreeMap<usize, (u8, String, Style)>;
 
 /// The symbol in each column of one alignment's lane, with drawing priorities.
-pub(crate) fn glyphs(p: &Placed, panel: &Panel, color: Color) -> Cells {
+pub(crate) fn glyphs(p: &Placed, panel: &Panel, color: Color, splice: bool) -> Cells {
     let record = p.record;
     let secondary = record.kind() == Kind::Secondary;
     let base = if record.kind() == Kind::Primary {
@@ -735,6 +738,7 @@ pub(crate) fn glyphs(p: &Placed, panel: &Panel, color: Color) -> Cells {
     for s in &p.segments {
         let (c0, c1) = panel.span(s.r0, s.r1).into_inner();
         let small = dense && s.len < big;
+        let junction = splice && s.len >= SPLICE_MIN;
         for c in c0..=c1 {
             match s.op {
                 Op::SoftClip => set(&mut cells, c, 0, "╌", dim(fg(color))),
@@ -742,6 +746,7 @@ pub(crate) fn glyphs(p: &Placed, panel: &Panel, color: Color) -> Cells {
                 Op::Match => set(&mut cells, c, 1, "━", base),
                 Op::Deletion if small => set(&mut cells, c, 1, "━", base),
                 Op::Deletion => set(&mut cells, c, 2, "─", fg(color)),
+                Op::Skip if junction => set(&mut cells, c, 5, "·", bold().fg(PINK)),
                 Op::Skip => set(&mut cells, c, 2, "┄", dim(fg(color))),
                 _ => {}
             }
@@ -773,6 +778,9 @@ pub(crate) fn glyphs(p: &Placed, panel: &Panel, color: Color) -> Cells {
                         }
                     }
                 }
+            }
+            Op::Skip if junction => {
+                label(&mut cells, c0, c1, &compact(s.len), bold().fg(PINK));
             }
             Op::Deletion if !small && coarse => {
                 label(&mut cells, c0, c1, &compact(s.len), bold().fg(Color::Red));
